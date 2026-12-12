@@ -58,6 +58,7 @@ dialog input,dialog textarea,dialog select{width:100%;background:var(--bg);color
 </header>
 <main>
   <section class="sum" id="sum"></section>
+  <section class="sum" id="api"></section>
   <section class="grid" id="grid"></section>
   <div class="tip">
     資料只存在你這個瀏覽器的 localStorage，不會上傳。ChatGPT、Claude、Gemini、Grok 的訂閱方案沒有公開的用量 API，
@@ -167,6 +168,16 @@ $('#imp').onclick=()=>$('#file').click();
 $('#file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d))throw 0;S=d;save();render()}catch{alert('檔案格式不正確')}};
 $('#rst').onclick=()=>{if(confirm('還原為預設並清除目前資料？')){S=DEFAULTS();save();render()}};
 render();setInterval(render,6e4);
+fetch('usage.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(u=>{
+ if(!u)return;const N={openai:'OpenAI API',anthropic:'Anthropic API',xai:'xAI API'};
+ const xv=p=>{const b=p.prepaidBalance,i=p.invoicePreview;const f=o=>o?JSON.stringify(o).slice(0,90):'—';return `餘額 ${f(b)}`};
+ $('#api').innerHTML=Object.entries(u.providers).map(([k,p])=>{
+  let v,s;
+  if(p.status==='ok'&&p.monthToDate!==undefined){v='$'+p.monthToDate.toFixed(2);s='本月至今'}
+  else if(p.status==='ok'){v='已連線';s=xv(p)}
+  else{v='—';s=p.status==='skipped'?'未設定金鑰':'錯誤：'+p.error.slice(0,80)}
+  return `<div class="tile"><span>${N[k]||k}</span><b>${esc(v)}</b><span>${esc(s)}</span></div>`}).join('')
+  +`<div class="tile"><span>API 資料更新</span><b style="font-size:15px">${new Date(u.updated).toLocaleString()}</b></div>`}).catch(()=>{});
 </script>
 </body>
 </html>
