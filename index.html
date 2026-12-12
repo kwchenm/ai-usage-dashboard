@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 用量大盤</title>
+<style>
+:root{--bg:#0f1218;--card:#181d27;--card2:#202737;--tx:#e8ecf3;--mut:#8b95a8;--ok:#3ecf8e;--warn:#f5b73d;--bad:#ef5b5b;--line:#2a3347;--acc:#7c9cff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Microsoft JhengHei",sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:20px}
+.sub{color:var(--mut);font-size:13px}
+button{background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);color:#0b1020;border-color:var(--acc);font-weight:600}
+main{padding:24px;max-width:1300px;margin:auto}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.tile b{display:block;font-size:24px;margin-top:2px}
+.tile span{color:var(--mut);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;border-top:3px solid var(--c)}
+.card h2{margin:0;font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.plan{color:var(--mut);font-size:12.5px;margin:2px 0 10px}
+.meter{margin:12px 0}
+.mrow{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;gap:8px}
+.mrow input{width:78px;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:2px 6px;font:inherit;text-align:right}
+.bar{height:9px;background:var(--bg);border-radius:6px;overflow:hidden;margin:5px 0 3px}
+.bar i{display:block;height:100%;border-radius:6px;transition:width .3s}
+.meta{font-size:12px;color:var(--mut);display:flex;justify-content:space-between}
+.pct{font-weight:700}
+svg.spark{width:100%;height:34px;margin-top:6px}
+.foot{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;align-items:center}
+.foot a{color:var(--acc);font-size:12.5px;text-decoration:none;margin-left:auto}
+.foot button{padding:4px 10px;font-size:13px}
+.note{font-size:12px;color:var(--mut);margin-top:8px;white-space:pre-wrap}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:14px;width:min(560px,94vw);padding:20px}
+dialog::backdrop{background:#000a}
+label{display:block;font-size:12.5px;color:var(--mut);margin:10px 0 3px}
+dialog input,dialog textarea,dialog select{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit}
+.r2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mf{border:1px dashed var(--line);border-radius:10px;padding:10px;margin-top:10px}
+.mf .r2{grid-template-columns:2fr 1fr 1fr}
+.tip{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:22px;color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>AI 用量大盤</h1><div class="sub" id="acct"></div></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button id="add" class="pri">＋ 新增服務</button>
+    <button id="exp">匯出</button>
+    <button id="imp">匯入</button>
+    <button id="rst">還原預設</button>
+    <input id="file" type="file" accept="application/json" hidden>
+  </div>
+</header>
+<main>
+  <section class="sum" id="sum"></section>
+  <section class="grid" id="grid"></section>
+  <div class="tip">
+    資料只存在你這個瀏覽器的 localStorage，不會上傳。ChatGPT、Claude、Gemini、Grok 的訂閱方案沒有公開的用量 API，
+    所以數字請從各服務的「用量／設定」頁查看後，在卡片上直接輸入已用量。額度重置日期過後，已用量會自動歸零並順延下一期。
+    超過 80% 轉黃、超過 95% 轉紅。
+  </div>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <div class="r2"><div><label>名稱</label><input name="name" required></div><div><label>方案</label><input name="plan" placeholder="例：Pro / Plus / Max"></div></div>
+    <div class="r2"><div><label>月費（USD）</label><input name="cost" type="number" step="0.01" min="0"></div><div><label>顏色</label><input name="color" type="color"></div></div>
+    <label>用量頁連結</label><input name="url" type="url" placeholder="https://">
+    <div id="mfs"></div>
+    <button type="button" id="addm" style="margin-top:10px">＋ 新增額度項目</button>
+    <label>備註</label><textarea name="note" rows="2"></textarea>
+    <div style="display:flex;justify-content:space-between;margin-top:16px">
+      <button type="button" id="del">刪除</button>
+      <div style="display:flex;gap:8px"><button type="button" id="cancel">取消</button><button class="pri" value="ok">儲存</button></div>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const KEY='ai-usage-dashboard-v1';
+const ACCOUNT='we228tsmc@gmail.com';
+const M=(label,limit=100,unit='%',period=30)=>({label,used:0,limit,unit,period,reset:Date.now()+period*864e5});
+const DEFAULTS=()=>[
+ {id:'grokbot',name:'Grok Bot',plan:'',cost:0,color:'#b0b8c8',url:'https://x.com/i/grok',note:'',meters:[M('每日訊息',100,'則',1)],hist:[]},
+ {id:'grok',name:'Grok',plan:'SuperGrok',cost:30,color:'#e8ecf3',url:'https://grok.com',note:'',meters:[M('每 2 小時查詢',100,'則',0.083),M('Imagine 影片',100,'支',1)],hist:[]},
+ {id:'claude',name:'Claude',plan:'Pro / Max',cost:20,color:'#d97757',url:'https://claude.ai/settings/usage',note:'',meters:[M('5 小時視窗',100,'%',0.208),M('每週額度',100,'%',7)],hist:[]},
+ {id:'duet',name:'Claude Duet',plan:'',cost:0,color:'#e9a27a',url:'https://claude.ai',note:'',meters:[M('額度',100,'%',7)],hist:[]},
+ {id:'muse',name:'Muse',plan:'',cost:0,color:'#c07cff',url:'',note:'',meters:[M('額度',100,'%',30)],hist:[]},
+ {id:'gemini',name:'Gemini',plan:'AI Pro',cost:19.99,color:'#4f8cff',url:'https://gemini.google.com',note:'',meters:[M('每日 Pro 提示',100,'則',1),M('影片／圖片生成',100,'次',1)],hist:[]},
+ {id:'gpt',name:'ChatGPT',plan:'Plus',cost:20,color:'#3ecf8e',url:'https://chatgpt.com',note:'',meters:[M('GPT 訊息（3 小時）',80,'則',0.125),M('Codex／Agent',100,'次',30)],hist:[]}
+];
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!Array.isArray(S))S=DEFAULTS();
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=m=>m.limit>0?Math.min(100,m.used/m.limit*100):0;
+const col=p=>p>=95?'var(--bad)':p>=80?'var(--warn)':'var(--ok)';
+const maxPct=a=>Math.max(0,...a.meters.map(pct));
+function rollover(){let ch=false;const now=Date.now();
+ S.forEach(a=>a.meters.forEach(m=>{if(m.reset&&m.reset<now&&m.period>0){const step=m.period*864e5;m.reset+=Math.ceil((now-m.reset)/step)*step||step;m.used=0;ch=true}}));
+ if(ch)save()}
+function fmtReset(t){if(!t)return'未設定';const d=t-Date.now();if(d<=0)return'已到期';const h=d/36e5;
+ return h<48?`${Math.round(h)} 小時後重置`:`${Math.round(h/24)} 天後重置`}
+function spark(h,c){if(h.length<2)return'';const w=300,ht=34;
+ const pts=h.map((v,i)=>`${(i/(h.length-1)*w).toFixed(1)},${(ht-2-v/100*(ht-4)).toFixed(1)}`).join(' ');
+ return `<svg class="spark" viewBox="0 0 ${w} ${ht}" preserveAspectRatio="none"><polyline fill="none" stroke="${c}" stroke-width="2" points="${pts}"/></svg>`}
+function render(){
+ rollover();
+ $('#acct').textContent='帳號：'+ACCOUNT;
+ const cost=S.reduce((s,a)=>s+(+a.cost||0),0);
+ const allp=S.flatMap(a=>a.meters.map(pct));
+ const avg=allp.length?allp.reduce((x,y)=>x+y,0)/allp.length:0;
+ const hot=S.filter(a=>maxPct(a)>=80).length;
+ $('#sum').innerHTML=[['服務數',S.length],['每月總費用','$'+cost.toFixed(2)],['平均使用率',avg.toFixed(0)+'%'],['接近上限（≥80%）',hot]]
+  .map(([k,v])=>`<div class="tile"><span>${k}</span><b>${v}</b></div>`).join('');
+ $('#grid').innerHTML=S.map(a=>`<div class="card" style="--c:${esc(a.color)}" data-id="${esc(a.id)}">
+  <h2>${esc(a.name)}<span class="pct" style="color:${col(maxPct(a))}">${maxPct(a).toFixed(0)}%</span></h2>
+  <div class="plan">${esc(a.plan||'未填方案')} · ${a.cost?'$'+(+a.cost).toFixed(2)+'/月':'月費未填'}</div>
+  ${a.meters.map((m,i)=>{const p=pct(m);return `<div class="meter"><div class="mrow"><span>${esc(m.label)}</span>
+   <span><input type="number" min="0" step="any" value="${m.used}" data-m="${i}"> / ${m.limit}${esc(m.unit)}</span></div>
+   <div class="bar"><i style="width:${p}%;background:${col(p)}"></i></div>
+   <div class="meta"><span>${p.toFixed(0)}%</span><span>${fmtReset(m.reset)}</span></div></div>`}).join('')}
+  ${spark(a.hist.map(h=>h.p),a.color)}
+  ${a.note?`<div class="note">${esc(a.note)}</div>`:''}
+  <div class="foot"><button data-act="edit">編輯</button><button data-act="zero">歸零</button>${/^https?:/.test(a.url)?`<a href="${esc(a.url)}" target="_blank" rel="noopener">開啟用量頁 ↗</a>`:''}</div>
+ </div>`).join('')}
+$('#grid').addEventListener('change',e=>{
+ const inp=e.target.closest('input[data-m]');if(!inp)return;
+ const a=S.find(x=>x.id===inp.closest('.card').dataset.id);
+ a.meters[+inp.dataset.m].used=Math.max(0,+inp.value||0);
+ a.hist.push({t:Date.now(),p:maxPct(a)});a.hist=a.hist.slice(-40);save();render()});
+$('#grid').addEventListener('click',e=>{
+ const b=e.target.closest('button[data-act]');if(!b)return;
+ const a=S.find(x=>x.id===b.closest('.card').dataset.id);
+ if(b.dataset.act==='edit')openEdit(a);
+ else{a.meters.forEach(m=>m.used=0);a.hist.push({t:Date.now(),p:0});save();render()}});
+let cur=null;
+function mfHtml(m){return `<div class="mf"><div class="r2"><div><label>項目</label><input data-k="label" value="${esc(m.label)}"></div>
+ <div><label>上限</label><input data-k="limit" type="number" step="any" value="${m.limit}"></div>
+ <div><label>單位</label><input data-k="unit" value="${esc(m.unit)}"></div></div>
+ <div class="r2"><div><label>重置週期（天，0=不自動）</label><input data-k="period" type="number" step="any" min="0" value="${m.period}"></div>
+ <div><label>下次重置</label><input data-k="reset" type="datetime-local" value="${m.reset?new Date(m.reset-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16):''}"></div></div>
+ <button type="button" data-rm style="margin-top:8px;padding:2px 8px">移除此項目</button></div>`}
+function openEdit(a){cur=a;const f=$('#form');
+ f.name.value=a.name;f.plan.value=a.plan;f.cost.value=a.cost;f.color.value=a.color;f.url.value=a.url;f.note.value=a.note;
+ $('#mfs').innerHTML=a.meters.map(mfHtml).join('');$('#dlg').showModal()}
+$('#add').onclick=()=>openEdit({id:'s'+Date.now(),name:'',plan:'',cost:0,color:'#7c9cff',url:'',note:'',meters:[M('額度')],hist:[],_new:true});
+$('#addm').onclick=()=>$('#mfs').insertAdjacentHTML('beforeend',mfHtml(M('額度')));
+$('#mfs').onclick=e=>{if(e.target.matches('[data-rm]'))e.target.closest('.mf').remove()};
+$('#cancel').onclick=()=>$('#dlg').close();
+$('#del').onclick=()=>{if(confirm('刪除「'+cur.name+'」？')){S=S.filter(x=>x.id!==cur.id);save();$('#dlg').close();render()}};
+$('#form').addEventListener('submit',()=>{
+ const f=$('#form');Object.assign(cur,{name:f.name.value,plan:f.plan.value,cost:+f.cost.value||0,color:f.color.value,url:f.url.value,note:f.note.value});
+ const old=cur.meters;
+ cur.meters=[...document.querySelectorAll('#mfs .mf')].map((el,i)=>{const g=k=>el.querySelector(`[data-k=${k}]`).value;
+  const r=g('reset');return{label:g('label')||'額度',used:old[i]?.used||0,limit:+g('limit')||0,unit:g('unit'),period:+g('period')||0,reset:r?new Date(r).getTime():0}});
+ if(cur._new){delete cur._new;S.push(cur)}save();render()});
+$('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='ai-usage.json';a.click()};
+$('#imp').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d))throw 0;S=d;save();render()}catch{alert('檔案格式不正確')}};
+$('#rst').onclick=()=>{if(confirm('還原為預設並清除目前資料？')){S=DEFAULTS();save();render()}};
+render();setInterval(render,6e4);
+</script>
+</body>
+</html>
